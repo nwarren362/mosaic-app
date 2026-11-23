@@ -1,0 +1,34 @@
+{
+  "released_on": "2026-11-23",
+  "migration": "20261123000000_email_delivery_review.sql",
+  "sha256": "345a7c55ebf0664c568ce98467a34aa6ce029b909006051c37371994435912a9",
+  "before": {
+    "gigs": 12,
+    "emails": 0,
+    "venues": 5,
+    "artists": 4,
+    "senders": 1,
+    "requests": 0,
+    "memberships": 7,
+    "enabled_senders": 0
+  },
+  "after": {
+    "gigs": 12,
+    "emails": 0,
+    "venues": 5,
+    "artists": 4,
+    "senders": 1,
+    "requests": 0,
+    "memberships": 7,
+    "enabled_senders": 0
+  },
+  "checks": {
+    "review_rls": true,
+    "history_recorded": true,
+    "server_review_rpc": true,
+    "browser_review_rpc": false,
+    "browser_review_table": false
+  },
+  "email_sent": false,
+  "live_keys_changed": false
+}

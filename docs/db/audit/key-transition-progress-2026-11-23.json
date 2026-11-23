@@ -1,0 +1,17 @@
+{
+  "prepared_on": "2026-11-23",
+  "public_key_id": "07434fed-c494-4979-a1c4-5ac045debbbb",
+  "server_key_id": "62cf7d48-a83d-44b8-9cc4-788aeb274dfb",
+  "server_key_name": "mosaic_server_20261123",
+  "local_modern_variables_saved": true,
+  "encryption_key_preserved": true,
+  "legacy_keys_disabled": false,
+  "vercel_updated": false,
+  "monitor_updated": false,
+  "signing_key_metadata": [],
+  "modern_public_monitor_http": 200,
+  "modern_secret_review_http": 200,
+  "email_review_release_commit": "590c4524740ed26bf6515682760b432ad106dc3e",
+  "email_review_deployment": "https://vercel.com/nwarren362s-projects/mosaic-app/DxkkUSrSX6A4PE2dyDdGoD5ERkyt",
+  "email_sending_enabled": false
+}
