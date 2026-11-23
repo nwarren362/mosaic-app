@@ -1,6 +1,8 @@
 # Supabase key transition — 23 November 2026
 
-Status: modern keys deployed and verified; legacy API keys disabled and rejected. ES256 signing is in use. **Final legacy signing-trust revocation remains pending until after 18:13:44 UTC / 19:13:44 Paris on 23 November**, subject to fresh-login acceptance and live rechecks. This follows the legacy service-role key appearing in a private browser tool trace; it was not committed or published. Never reproduce any key in reports, shell arguments, screenshots or raw populated-form snapshots.
+Status: **legacy signing trust revoked and old bearer tokens rejected on 23 November** after the expiry window and fresh-login acceptance. Modern public/server checks pass and the live admin settings/review queue reload successfully. ES256 signing remains in use. This follows the legacy service-role key appearing in a private browser tool trace; it was not committed or published. Never reproduce any key in reports, shell arguments, screenshots or raw populated-form snapshots.
+
+Final verification is recorded in [sanitised progress](audit/key-transition-progress-2026-11-23.json). Private local legacy variables have been removed; modern variables and the mailbox encryption key are retained. Vercel's obsolete legacy-variable entries remain inert and unused; removal is separate configuration housekeeping. Never roll back to an old immutable deployment that relies on them. Agency and platform email sending remain paused; no message sent. Screenshot: `/private/tmp/mosaic-final-key-retirement-2026-11-23.png`.
 
 ## Applied checkpoint
 
@@ -8,10 +10,10 @@ Status: modern keys deployed and verified; legacy API keys disabled and rejected
 - [Monitor run 33](https://github.com/nwarren362/supabase-project-monitor/actions/runs/45221103202): Mosaic and WhatsOn pass. Only Mosaic's public-key secret was replaced.
 - Legacy API-key pair disabled; fresh empty-data probes with each old key return 401. New public monitor and server review RPC checks return 200. Initial immediate checks saw propagation delay; later fresh probes verified rejection.
 - Real IONOS mailbox login check passed after redeployment. Existing authenticated admin settings/review access passed after signing rotation. No contact email sent; agency and global delivery paused. Encryption key and stored mailbox password preserved.
-- New signing key is ES256/in use; imported old HS256 key is previously used. Rotation completed at 16:58:44 UTC. Keep its remaining trust during the 75-minute expiry window; gateway disablement alone does not complete retirement. Fresh login UAT requested before revocation.
+- New signing key is ES256/in use; imported old HS256 key is previously used. Rotation completed at 16:58:44 UTC. Keep its remaining trust during the 75-minute expiry window; gateway disablement alone does not complete retirement. Nigel confirmed fresh Vercel login and Artists/Venues/Gigs working normally; fresh-login UAT passes.
 - An unused intermediate replacement secret appeared in a private reconnection snapshot; it was revoked before use. The final replacement was saved as Secret, with all populated-form observations sanitised. Temporary import files removed.
 
-See [sanitised progress](audit/key-transition-progress-2026-11-23.json). The final guarded operational helper is `/private/tmp/mosaic-revoke-legacy-signing-trust.py`; it refuses execution before the recorded time or before fresh-login UAT passes, rechecks current expiry and key states, and verifies both modern access and rejection of legacy bearer trust. Re-read/review it before use; it is not an automatic scheduled action. After revocation, remove obsolete legacy environment variables and recheck the app/monitor. Do not re-enable exposed legacy access as an automatic rollback.
+The guarded operational helper `/private/tmp/mosaic-revoke-legacy-signing-trust.py` completed after the recorded expiry window. It checked fresh-login acceptance, current expiry/key states and modern access before revocation, then verified rejection of legacy bearer trust. Its initial read-only membership lookup was replaced with the previously verified management-API lookup before any mutation. Do not rerun the helper after local legacy variables have been removed. Do not re-enable exposed legacy access as an automatic rollback.
 
 ## Original read-only inventory
 

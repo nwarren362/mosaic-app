@@ -11,7 +11,7 @@
   "signing_key_metadata": [
     {
       "id": "212f5a71-ee50-4385-a3b8-f23817055610",
-      "status": "previously_used",
+      "status": "revoked",
       "algorithm": "HS256",
       "created_at": "2026-11-23T16:56:23.190429+00:00"
     },
@@ -38,12 +38,18 @@
   "SUPABASE_SERVICE_ROLE_KEY_rejected_http": 401,
   "legacy_signing_key_id": "212f5a71-ee50-4385-a3b8-f23817055610",
   "legacy_signing_imported_at": "2026-11-23T16:56:24.721850+00:00",
-  "legacy_signing_revoked": false,
+  "legacy_signing_revoked": true,
   "signing_rotated_at": "2026-11-23T16:58:44.244977+00:00",
   "legacy_signing_revoke_not_before": "2026-11-23T18:13:44.244977+00:00",
   "signing_rotation_waiting_for_provider_cooldown": false,
-  "fresh_login_uat_passed": false,
+  "fresh_login_uat_passed": true,
   "post_rotation_existing_session_admin_check": true,
   "contact_email_sending_enabled": false,
-  "agency_sender_enabled": false
+  "agency_sender_enabled": false,
+  "fresh_login_uat": "Nigel confirmed fresh Vercel login and Artists/Venues/Gigs working normally on 23 November 2026",
+  "legacy_signing_revoked_at": "2026-11-23T21:35:51.889212+00:00",
+  "legacy_bearer_trust_rejected": true,
+  "post_revocation_admin_browser_check": true,
+  "local_legacy_variables_removed": true,
+  "vercel_legacy_variable_housekeeping_pending": true
 }
