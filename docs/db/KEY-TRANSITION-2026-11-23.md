@@ -1,8 +1,19 @@
-# Supabase key transition — prepared 23 November 2026
+# Supabase key transition — 23 November 2026
 
-Status: read-only inventory and application compatibility completed locally. No live keys, signing settings or monitor secrets changed. This plan follows the legacy service-role key appearing in a private browser tool trace; it was not committed or published. Never reproduce any key in reports, shell arguments, screenshots or raw populated-form snapshots.
+Status: modern keys deployed and verified; legacy API keys disabled and rejected. ES256 signing is in use. **Final legacy signing-trust revocation remains pending until after 18:13:44 UTC / 19:13:44 Paris on 23 November**, subject to fresh-login acceptance and live rechecks. This follows the legacy service-role key appearing in a private browser tool trace; it was not committed or published. Never reproduce any key in reports, shell arguments, screenshots or raw populated-form snapshots.
 
-## Inventory
+## Applied checkpoint
+
+- [Production redeployment](https://vercel.com/nwarren362s-projects/mosaic-app/3HCV1gu3vWiCLBotvZZX485U7bWy): source `590c452`, Ready. Modern public key verified in the published browser bundle; server key stored as a production-only Secret. Public key is configured for all Vercel environments; local private configuration also uses modern keys. Old immutable previews must be redeployed before reuse.
+- [Monitor run 33](https://github.com/nwarren362/supabase-project-monitor/actions/runs/45221103202): Mosaic and WhatsOn pass. Only Mosaic's public-key secret was replaced.
+- Legacy API-key pair disabled; fresh empty-data probes with each old key return 401. New public monitor and server review RPC checks return 200. Initial immediate checks saw propagation delay; later fresh probes verified rejection.
+- Real IONOS mailbox login check passed after redeployment. Existing authenticated admin settings/review access passed after signing rotation. No contact email sent; agency and global delivery paused. Encryption key and stored mailbox password preserved.
+- New signing key is ES256/in use; imported old HS256 key is previously used. Rotation completed at 16:58:44 UTC. Keep its remaining trust during the 75-minute expiry window; gateway disablement alone does not complete retirement. Fresh login UAT requested before revocation.
+- An unused intermediate replacement secret appeared in a private reconnection snapshot; it was revoked before use. The final replacement was saved as Secret, with all populated-form observations sanitised. Temporary import files removed.
+
+See [sanitised progress](audit/key-transition-progress-2026-11-23.json). The final guarded operational helper is `/private/tmp/mosaic-revoke-legacy-signing-trust.py`; it refuses execution before the recorded time or before fresh-login UAT passes, rechecks current expiry and key states, and verifies both modern access and rejection of legacy bearer trust. Re-read/review it before use; it is not an automatic scheduled action. After revocation, remove obsolete legacy environment variables and recheck the app/monitor. Do not re-enable exposed legacy access as an automatic rollback.
+
+## Original read-only inventory
 
 [Sanitised evidence](audit/key-transition-inventory-2026-11-23.json): legacy pair enabled; modern default publishable/secret keys exist; no Edge Functions, pg_cron or pg_net; no public function contains a literal legacy JWT; configured access-token expiry is 3600 seconds. Four prior migrations are applied; the email-review migration remains local. No pending email requests or delivery-history rows existed at inventory time.
 

@@ -1,5 +1,7 @@
 # Mosaic App — Database Schema (Public)
 
+> Current observed fields and constraints: [live schema, 14 November 2026](live-2026-11-14.md). This older document contains design notes and is not complete for the current database. For permissions and confirmed isolation defects, see the [live audit](../db/AUDIT-2026-11-14.md).
+
 Email additions applied to the shared database on 23 November 2026: both `20261122` migrations below are recorded in migration history. The historical schema below is retained as background.
 
 - `agency_email_senders`: one row per agency; sender name/email, fixed supported SMTP host, secure port and matching username; `encrypted_password` (agency-bound AES-GCM ciphertext, never browser-readable); configuration `revision`, `enabled`, `verified_at`, last-check timestamp/token, updated timestamp/actor and sender-authorisation actor/timestamp. No plaintext credential or per-agency environment reference is stored.
@@ -8,14 +10,16 @@ Email additions applied to the shared database on 23 November 2026: both `202611
 
 See [settings setup and security](../RUNBOOK.md#agency-admin-smtp-settings-prepared-locally--23-november) and `supabase/migrations/20261122000000_contact_email_delivery.sql` / `20261122000100_agency_email_settings.sql` for exact definitions.
 
-Last updated: 2026-04-25  
+`20261123000000_email_delivery_review.sql` is also applied and recorded. It adds delivery `resolved_at`/`resolved_by`, terminal `not_sent` state, and private `contact_email_delivery_reviews` (review UUID, agency/delivery/reviewer, verified outcome, evidence, optional acceptance time and creation time). Browser roles have no direct audit-table access or review RPC execution. Server-only list/resolve RPCs require actual agency-admin membership; decision, history and audit commit atomically. Closed requests cannot be sent by late workers. See [release verification](../db/audit/email-review-release-2026-11-23.json).
+
+Last updated (historical schema below): 2026-04-25
 Source: information_schema.columns + FK + PK exports
 
 ---
 
 # UI Development Convention
 
-This document is the canonical source of truth for all database fields.
+Use the linked live schema snapshot for current field names and constraints; retain this document for historical design context.
 
 When building or updating UI pages:
 

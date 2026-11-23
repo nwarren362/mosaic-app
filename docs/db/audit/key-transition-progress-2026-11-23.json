@@ -1,17 +1,49 @@
 {
   "prepared_on": "2026-11-23",
   "public_key_id": "07434fed-c494-4979-a1c4-5ac045debbbb",
-  "server_key_id": "62cf7d48-a83d-44b8-9cc4-788aeb274dfb",
-  "server_key_name": "mosaic_server_20261123",
+  "server_key_id": "62a4f6ca-c146-41e3-88c2-68ed1c278086",
+  "server_key_name": "mosaic_server_20261123_final",
   "local_modern_variables_saved": true,
   "encryption_key_preserved": true,
-  "legacy_keys_disabled": false,
-  "vercel_updated": false,
-  "monitor_updated": false,
-  "signing_key_metadata": [],
+  "legacy_keys_disabled": true,
+  "vercel_updated": true,
+  "monitor_updated": true,
+  "signing_key_metadata": [
+    {
+      "id": "212f5a71-ee50-4385-a3b8-f23817055610",
+      "status": "previously_used",
+      "algorithm": "HS256",
+      "created_at": "2026-11-23T16:56:23.190429+00:00"
+    },
+    {
+      "id": "4e2af63a-685d-4b83-a5f6-f2d836cdf9fa",
+      "status": "in_use",
+      "algorithm": "ES256",
+      "created_at": "2026-11-23T16:56:23.190429+00:00"
+    }
+  ],
+  "unused_intermediate_key_retired": true,
+  "vercel_variables_saved": true,
+  "vercel_server_scope": "Production Secret",
+  "vercel_public_scope": "All Environments Config",
+  "monitor_verified": true,
+  "vercel_deployment_verified": true,
+  "vercel_redeployment_waiting_for_identity": false,
+  "vercel_deployment": "https://vercel.com/nwarren362s-projects/mosaic-app/3HCV1gu3vWiCLBotvZZX485U7bWy",
+  "monitor_run": "https://github.com/nwarren362/supabase-project-monitor/actions/runs/45221103202",
   "modern_public_monitor_http": 200,
   "modern_secret_review_http": 200,
-  "email_review_release_commit": "590c4524740ed26bf6515682760b432ad106dc3e",
-  "email_review_deployment": "https://vercel.com/nwarren362s-projects/mosaic-app/DxkkUSrSX6A4PE2dyDdGoD5ERkyt",
-  "email_sending_enabled": false
+  "legacy_api_disabled_at": "2026-11-23T16:56:20.495771+00:00",
+  "NEXT_PUBLIC_SUPABASE_ANON_KEY_rejected_http": 401,
+  "SUPABASE_SERVICE_ROLE_KEY_rejected_http": 401,
+  "legacy_signing_key_id": "212f5a71-ee50-4385-a3b8-f23817055610",
+  "legacy_signing_imported_at": "2026-11-23T16:56:24.721850+00:00",
+  "legacy_signing_revoked": false,
+  "signing_rotated_at": "2026-11-23T16:58:44.244977+00:00",
+  "legacy_signing_revoke_not_before": "2026-11-23T18:13:44.244977+00:00",
+  "signing_rotation_waiting_for_provider_cooldown": false,
+  "fresh_login_uat_passed": false,
+  "post_rotation_existing_session_admin_check": true,
+  "contact_email_sending_enabled": false,
+  "agency_sender_enabled": false
 }
