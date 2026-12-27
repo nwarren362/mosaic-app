@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Pencil } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
-import { Page, Card, Button, Input, Select, Field, SectionCard, StatTile, StatusBadge, Textarea } from "@/components/ui";
+import { Page, Card, Button, Input, Select, Field, SectionCard, StatTile, StatusBadge, Textarea, ErrorNotice } from "@/components/ui";
 import { ActivityTimeline } from "../../../components/ActivityTimeline";
 import { GigArchiveAction } from "@/components/GigArchiveAction";
-import { createDomainEvent, dispatchDomainEvent } from "@/lib/workflows";
 
 type GigStatus = "confirmed" | "pending" | "cancelled";
 
@@ -122,6 +121,9 @@ export default function GigDetailPage() {
   const [venues, setVenues] = useState<VenueOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const saveErrorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (saveError) { saveErrorRef.current?.focus({ preventScroll: true }); saveErrorRef.current?.scrollIntoView({ block: "nearest" }); } }, [saveError]);
 
   const [title, setTitle] = useState("");
   const [artistId, setArtistId] = useState("");
@@ -295,6 +297,7 @@ export default function GigDetailPage() {
     if (!gig) return false;
 
     setSaving(true);
+    setSaveError(null);
 
     const payload = {
       title: title.trim() || null,
@@ -312,13 +315,15 @@ export default function GigDetailPage() {
       .from("gigs")
       .update(payload)
       .eq("id", gig.id)
+      .eq("status", gig.status ?? "confirmed")
       .select("id")
+      .abortSignal(AbortSignal.timeout(20_000))
       .maybeSingle();
 
     setSaving(false);
 
     if (error) {
-      alert(error.message);
+      setSaveError("The gig and its follow-up could not be confirmed. Reload to check the saved status before trying again. " + error.message);
       return false;
     }
 
@@ -327,48 +332,11 @@ export default function GigDetailPage() {
     } = await supabase.auth.getUser();
 
     if (!savedGig) {
-      alert("The gig could not be updated. It may have been archived or your access changed. Reload the page.");
+      setSaveError("The gig changed, was archived or your access changed. Reload the page before trying again.");
       return false;
     }
 
-    const previousStatus = gig.status ?? "confirmed";
-
-    if (
-      previousStatus !== status &&
-      (status === "cancelled" || status === "confirmed") &&
-      user
-    ) {
-      const workflowEventType = status === "cancelled" ? "gig.cancelled" : "gig.confirmed";
-
-      const event = createDomainEvent({
-        type: workflowEventType,
-        agencyId: gig.agency_id,
-        entityType: "gig",
-        entityId: gig.id,
-        actorUserId: user.id,
-        metadata: {
-          previous_status: previousStatus,
-          next_status: status,
-          title: title.trim() || gig.title || null,
-          artist_id: artistId || null,
-          venue_id: venueId || null,
-          starts_at: fromDateTimeLocal(startsAt),
-        },
-      });
-
-      const workflowResult = await dispatchDomainEvent(
-        {
-          supabase,
-          agencyId: gig.agency_id,
-          actor: { userId: user.id },
-        },
-        event
-      );
-
-      if (!workflowResult.ok) {
-        console.warn(`${workflowEventType} workflow did not complete cleanly`, workflowResult.failures);
-      }
-    }
+    // The database commits status changes and follow-up work atomically.
 
     const oldStartsAt = gig.starts_at;
     const newStartsAt = fromDateTimeLocal(startsAt);
@@ -522,6 +490,7 @@ export default function GigDetailPage() {
 
   return (
     <Page title="">
+      {saveError ? <ErrorNotice ref={saveErrorRef}>{saveError}</ErrorNotice> : null}
       <div className="flex flex-col gap-4">
         <div
           style={{

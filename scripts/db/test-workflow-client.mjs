@@ -1,0 +1,26 @@
+// Network-free client recovery tests: lost responses, immutable retry IDs and visible failure counts.
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import ts from 'typescript';
+const asUrl=source=>'data:text/javascript;base64,'+Buffer.from(source).toString('base64');
+const compile=async file=>ts.transpileModule(await readFile(new URL('../../src/app/tasks/'+file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const filters=asUrl(await compile('taskFilters.ts'));
+const workflow=asUrl((await compile('taskWorkflow.ts')).replace('"./taskFilters"',JSON.stringify(filters)));
+let calls=[],reply={data:{id:'sample-task',changed:true},error:null},throws=false;
+globalThis.__workflowSupabase={rpc(name,args){calls.push({name,args});return {abortSignal:async()=>{if(throws)throw Error('Network lost');return reply;}};}};
+const source=(await compile('taskQueries.ts')).replace('"@/lib/supabaseClient"',JSON.stringify(asUrl('export const supabase=globalThis.__workflowSupabase;'))).replace('"./taskFilters"',JSON.stringify(filters)).replace('"./taskWorkflow"',JSON.stringify(workflow));
+const {completeTask,updateTask,escalateOverdueTasks}=await import(asUrl(source));
+let checks=0;const eq=(a,b,label)=>{assert.deepEqual(a,b,label);checks++;};
+const task={id:'sample-task',agency_id:'agency',summary:'Original',notes:'Keep',due_at:'2026-11-01T12:00:00Z',assigned_to:'agent',completed_at:null,escalated_at:null,metadata:{custom:true},is_escalated:false,overdue_days:10};
+throws=true;eq((await completeTask(task,'Done')).data,null);const first=calls.at(-1).args;
+throws=false;eq((await completeTask(task,'Done')).data.length,1);eq(calls.at(-1).args.p_request,first.p_request,'Lost-response retry preserves request ID');eq(calls.at(-1).args.p_expected.metadata.custom,true);
+await completeTask(task,'Different note');eq(calls.at(-1).args.p_request!==first.p_request,true,'Different intent gets a new ID');
+reply={data:null,error:{code:'40001'}};eq((await updateTask(task,{summary:'Changed'})).error.message.includes('Reload'),true);eq((await updateTask(task,{summary:'Changed'})).data,null);
+reply={data:null,error:{code:'XX000',message:'PRIVATE DATABASE DETAIL'}};eq((await updateTask(task,{})).error.message.includes('PRIVATE'),false);
+reply={data:null,error:null};eq((await completeTask(task,'Done')).data,null,'Unexpected response is not success');
+throws=true;eq(await escalateOverdueTasks([task],'agency'),{escalatedCount:0,failedCount:1},'Escalation errors are surfaced rather than counted as success');
+throws=false;reply={data:{id:task.id,changed:false},error:null};eq(await escalateOverdueTasks([task],'agency'),{escalatedCount:0,failedCount:0});
+reply={data:{id:task.id,changed:true,escalated:true,eventId:'event',escalatedAt:'2026-11-26T12:00:00Z'},error:null};const copy={...task};eq(await escalateOverdueTasks([copy],'agency'),{escalatedCount:1,failedCount:0});eq(copy.escalation_workflow_event_id,undefined,'Caller snapshot is not mutated');eq(copy.is_escalated,false);
+eq(calls.every(c=>c.name==='apply_task_operation'),true,'Only atomic task operations used');
+console.log(`PASS ${checks} workflow client recovery assertions; no network or shared data`);
+delete globalThis.__workflowSupabase;

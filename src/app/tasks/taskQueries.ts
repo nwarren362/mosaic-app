@@ -1,5 +1,4 @@
 import { supabase } from "@/lib/supabaseClient";
-import { createDomainEvent, dispatchDomainEvent } from "@/lib/workflows";
 
 import type {
   AgencyMemberLookupRow,
@@ -14,13 +13,9 @@ import {
   isAgencyOwnerFilter,
   isMineOwnerFilter,
   canUseManagerTaskView,
-  buildCompletedTaskNotes,
 } from "./taskFilters";
 
 import {
-  ESCALATION_LEVEL_OVERDUE_7_DAYS,
-  manualEscalationMetadata,
-  overdueEscalationMetadata,
   shouldEscalateOverdueTask,
 } from "./taskWorkflow";
 
@@ -197,132 +192,54 @@ export async function fetchTaskEntityLabels(loadedTasks: TaskRow[], agencyId: st
   return labels;
 }
 
-async function hasTaskAlreadyBeenEscalated(agencyId: string, taskId: string) {
-  const { data, error } = await supabase
-    .from("workflow_events")
-    .select("id")
-    .eq("agency_id", agencyId)
-    .eq("event_type", "task.escalated")
-    .contains("metadata", { original_task_id: taskId })
-    .limit(1);
-
-  if (error) {
-    console.warn("Failed to check task escalation history:", error.message);
-    return true;
+function taskSnapshot(task: TaskRow) {
+  return { summary: task.summary, notes: task.notes, due_at: task.due_at, assigned_to: task.assigned_to,
+    completed_at: task.completed_at, escalated_at: task.escalated_at, metadata: task.metadata ?? {} };
+}
+const attempts = new Map<string, { signature: string; id: string }>();
+async function taskOperation(task: TaskRow, action: string, changes: Record<string, unknown> = {}) {
+  const expected = taskSnapshot(task);
+  const signature = JSON.stringify({ expected, changes });
+  const key = `${task.agency_id}:${task.id}:${action}`;
+  const previous = attempts.get(key);
+  const id = previous?.signature === signature ? previous.id : crypto.randomUUID();
+  attempts.set(key, { signature, id });
+  try {
+    const { data, error } = await supabase.rpc("apply_task_operation", {
+      p_agency: task.agency_id, p_task: task.id, p_action: action, p_request: id, p_expected: expected, p_changes: changes,
+    }).abortSignal(AbortSignal.timeout(20_000));
+    if (error) return { data: null, error: { message: error.code === "40001" ? "This task changed. Reload the tasks before trying again; your edit was not saved." : "The task operation was not confirmed. Retry the same action or reload the tasks to check its result." } };
+    if (data?.id !== task.id || typeof data.changed !== "boolean") return { data: null, error: { message: "The task operation was not confirmed. Reload the tasks before continuing." } };
+    // Keep the request ID so an unchanged retry is safe after a lost response.
+    return { data: [data], error: null };
+  } catch {
+    return { data: null, error: { message: "The task operation was not confirmed. Retry the same action or reload the tasks to check its result." } };
   }
-
-  return (data ?? []).length > 0;
 }
 
-export async function escalateOverdueTasks(
-  loadedTasks: TaskRow[],
-  agencyId: string,
-  actorUserId: string
-) {
-  const candidates = loadedTasks.filter(shouldEscalateOverdueTask);
+export async function escalateOverdueTasks(loadedTasks: TaskRow[], agencyId: string) {
   let escalatedCount = 0;
-
-  for (const task of candidates) {
-    const alreadyEscalated = await hasTaskAlreadyBeenEscalated(agencyId, task.id);
-    if (alreadyEscalated) continue;
-
-    const event = createDomainEvent({
-      type: "task.escalated",
-      agencyId,
-      entityType: "task",
-      entityId: task.id,
-      actorUserId,
-      metadata: overdueEscalationMetadata(task),
-    });
-
-    const workflowResult = await dispatchDomainEvent(
-      {
-        supabase,
-        agencyId,
-        actor: { userId: actorUserId },
-      },
-      event
-    );
-
-    if (workflowResult.ok) {
-      const escalatedAt = new Date().toISOString();
-
-      const { error: updateError } = await supabase
-        .from("activity_log")
-        .update({
-          escalated_at: escalatedAt,
-          escalation_level: ESCALATION_LEVEL_OVERDUE_7_DAYS,
-          escalation_workflow_event_id: workflowResult.workflowEventId,
-        })
-        .eq("id", task.id)
-        .eq("agency_id", agencyId);
-
-      if (updateError) {
-        console.warn("Failed to mark task as escalated:", updateError.message);
-      } else {
-        task.escalated_at = escalatedAt;
-        task.escalation_level = ESCALATION_LEVEL_OVERDUE_7_DAYS;
-        task.escalation_workflow_event_id = workflowResult.workflowEventId;
-        task.is_escalated = true;
+  let failedCount = 0;
+  for (const task of loadedTasks.filter(shouldEscalateOverdueTask)) {
+    try {
+      const { data, error } = await supabase.rpc("apply_task_operation", {
+        p_agency: agencyId, p_task: task.id, p_action: "auto_escalate",
+      }).abortSignal(AbortSignal.timeout(20_000));
+      if (error || data?.id !== task.id || typeof data.changed !== "boolean") { failedCount++; continue; }
+      if (data.escalated) {
+        escalatedCount++;
       }
-
-      escalatedCount += 1;
-    } else {
-      console.warn("Task escalation workflow did not complete cleanly", workflowResult.failures);
-    }
+    } catch { failedCount++; }
   }
-
-  return escalatedCount;
+  return { escalatedCount, failedCount };
 }
 
 export async function completeTask(task: TaskRow, completionNote: string) {
-  const completedAt = new Date().toISOString();
-
-  return supabase
-    .from("activity_log")
-    .update({
-      completed_at: completedAt,
-      notes: buildCompletedTaskNotes(task.notes, completionNote),
-    })
-    .eq("id", task.id)
-    .eq("agency_id", task.agency_id)
-    .select("id");
+  return taskOperation(task, "complete", { completion_note: completionNote });
 }
 
-export async function createManualTaskEscalation(task: TaskRow, actorUserId: string, assignedTo: string, nextDueAt: string | null) {
-  const event = createDomainEvent({
-    type: "task.escalated",
-    agencyId: task.agency_id,
-    entityType: "task",
-    entityId: task.id,
-    actorUserId,
-    metadata: manualEscalationMetadata(task, assignedTo, nextDueAt),
-  });
-
-  const workflowResult = await dispatchDomainEvent(
-    {
-      supabase,
-      agencyId: task.agency_id,
-      actor: { userId: actorUserId },
-    },
-    event,
-  );
-
-  if (!workflowResult.ok) {
-    console.warn("Task escalation workflow did not complete cleanly", workflowResult.failures);
-    return null;
-  }
-
-  return workflowResult.workflowEventId;
-}
-
-export async function updateTask(task: TaskRow, updatePayload: Record<string, unknown>) {
-  return supabase
-    .from("activity_log")
-    .update(updatePayload)
-    .eq("id", task.id)
-    .eq("agency_id", task.agency_id)
-    .select("id");
+export async function updateTask(task: TaskRow, changes: Record<string, unknown>) {
+  return taskOperation(task, "edit", changes);
 }
 
 export async function deleteTask(task: TaskRow) {

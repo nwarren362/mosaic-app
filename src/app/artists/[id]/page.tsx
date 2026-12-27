@@ -18,6 +18,7 @@ import {
   Textarea,
   StatusBadge,
   StatTile,
+  ErrorNotice,
   IconButton,
   SegmentedControl,
 } from "@/components/ui";
@@ -105,6 +106,11 @@ export default function ArtistDetailPage() {
   const [gigSaving, setGigSaving] = useState(false);
 
   const [editingGig, setEditingGig] = useState<Gig | null>(null);
+  const [gigSaveError, setGigSaveError] = useState<string | null>(null);
+  const gigSaveErrorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (gigSaveError) { gigSaveErrorRef.current?.focus({ preventScroll: true }); gigSaveErrorRef.current?.scrollIntoView({ block: "nearest" }); }
+  }, [gigSaveError]);
   const gigEditorHeading = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (editingGig) gigEditorHeading.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -673,6 +679,7 @@ export default function ArtistDetailPage() {
   }
 
   function beginEditGig(g: Gig) {
+    setGigSaveError(null);
     setEditingGig(g);
     setEditTitle(g.title ?? "");
     setEditVenueId(g.venue_id ?? "");
@@ -683,6 +690,7 @@ export default function ArtistDetailPage() {
 
   async function saveGigEdits() {
     if (!editingGig) return;
+    setGigSaveError(null);
 
     if (!editTitle.trim()) {
       setMessage("Please enter a gig title.");
@@ -714,6 +722,7 @@ export default function ArtistDetailPage() {
         fee_cents: feeCents,
       })
       .eq("id", editingGig.id)
+      .eq("status", editingGig.status)
       .eq("agency_id", agencyId)
       .select("id")
       .maybeSingle();
@@ -721,12 +730,12 @@ export default function ArtistDetailPage() {
     setEditSaving(false);
 
     if (error) {
-      setMessage(error.message);
+      setGigSaveError("The gig and its follow-up could not be confirmed. Reload to check the saved status before trying again. " + error.message);
       return;
     }
 
     if (!savedGig) {
-      setMessage("The gig could not be updated. It may have been archived or your access changed.");
+      setGigSaveError("The gig changed, was archived or your access changed. Reload the page before trying again.");
       return;
     }
 
@@ -1709,6 +1718,8 @@ export default function ArtistDetailPage() {
                                 Close
                               </Button>
                             </div>
+
+                            {gigSaveError ? <ErrorNotice ref={gigSaveErrorRef}>{gigSaveError}</ErrorNotice> : null}
 
                             <div style={{ height: 10 }} />
 

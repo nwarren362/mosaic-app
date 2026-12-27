@@ -1,5 +1,11 @@
 # Workflow Architecture
 
+## Reliability implementation prepared 26 November 2026
+
+The local hardening change moves confirmed/cancelled gig transitions into a database trigger: the status, event, system history and required follow-up task succeed or roll back together. Both gig editors use this path. Task edits, completion and escalation use the authenticated `apply_task_operation` RPC, with row locking, stale-edit checks and request receipts for safe retries. These replace browser dispatch for these operations; the original layers below describe the broader design direction.
+
+This migration is prepared and tested locally, **not yet applied to the shared database**. See [verification and release boundaries](WORKFLOW-RECOVERY-2026-11-26.md).
+
 ## Philosophy
 
 Mosaic workflows are designed around a lightweight event-driven architecture.

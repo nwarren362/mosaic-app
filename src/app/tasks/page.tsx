@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { getActiveAgencyId } from "@/lib/agencyContext";
 import {
   ActionMenu,
@@ -13,6 +13,9 @@ import {
   Select,
   StatusBadge,
   Textarea,
+  ErrorNotice,
+  SuccessNotice,
+  FormStack,
 } from "@/components/ui";
 
 import type {
@@ -45,15 +48,14 @@ import {
 } from "./taskFilters";
 
 import {
-  ESCALATION_LEVEL_OVERDUE_7_DAYS,
   dueAtFromDateInput,
   editTaskMetadata,
   shouldPromptForManualEscalation,
+  shouldEscalateOverdueTask,
 } from "./taskWorkflow";
 
 import {
   completeTask,
-  createManualTaskEscalation,
   deleteTask,
   escalateOverdueTasks,
   fetchAgencyMembersForTasks,
@@ -75,6 +77,8 @@ export default function TasksPage() {
   const [entityLabels, setEntityLabels] = useState<Record<string, string>>({});
 
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
+  const [completionTaskId, setCompletionTaskId] = useState<string | null>(null);
+  const [completionNote, setCompletionNote] = useState("");
   const [openTaskMenuId, setOpenTaskMenuId] = useState<string | null>(null);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editTaskSummary, setEditTaskSummary] = useState("");
@@ -84,6 +88,9 @@ export default function TasksPage() {
   const [savingTaskEdit, setSavingTaskEdit] = useState(false);
   const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null);
   const [manualEscalationTask, setManualEscalationTask] = useState<TaskRow | null>(null);
+
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (message) { feedbackRef.current?.focus({ preventScroll: true }); feedbackRef.current?.scrollIntoView({ block: "nearest" }); } }, [message]);
 
   async function loadTasks() {
     return getSignedInUser().then(async ({ data: { user }, error: userError }) => {
@@ -130,12 +137,24 @@ export default function TasksPage() {
       }
 
       const loadedTasks = data as TaskRow[];
-      const escalatedCount = await escalateOverdueTasks(loadedTasks, activeAgencyId, user.id);
+      const { escalatedCount, failedCount } = await escalateOverdueTasks(loadedTasks, activeAgencyId);
 
-      setTasks(loadedTasks);
-      setEntityLabels(await fetchTaskEntityLabels(loadedTasks, activeAgencyId));
+      let currentTasks = loadedTasks;
+      if (loadedTasks.some(shouldEscalateOverdueTask)) {
+        const refreshed = await fetchOpenTasks(activeAgencyId, ownerFilter, user.id);
+        if (refreshed.error || !refreshed.data) {
+          setTasks(loadedTasks);
+          setMessage("The overdue-task check finished but the list could not refresh. Reload Tasks to see the current result.");
+          return;
+        }
+        currentTasks = refreshed.data as TaskRow[];
+      }
+      setTasks(currentTasks);
+      setEntityLabels(await fetchTaskEntityLabels(currentTasks, activeAgencyId));
 
-      if (escalatedCount > 0) {
+      if (failedCount > 0) {
+        setMessage("Some overdue-task checks could not finish. The tasks are still listed. Reload Tasks to retry safely.");
+      } else if (escalatedCount > 0) {
         setMessage(
           `${escalatedCount} overdue ${escalatedCount === 1 ? "task was" : "tasks were"} marked as escalated.`
         );
@@ -193,11 +212,7 @@ export default function TasksPage() {
   async function handleCompleteTask(task: TaskRow) {
     setCompletingTaskId(task.id);
 
-    const completionNote = window.prompt("Completion note (optional)");
-    if (completionNote === null) {
-      setCompletingTaskId(null);
-      return;
-    }
+    setMessage(null);
 
     const { data: updatedRows, error } = await completeTask(task, completionNote);
 
@@ -214,10 +229,13 @@ export default function TasksPage() {
     }
 
     setOpenTaskMenuId(null);
+    setCompletionTaskId(null);
+    setCompletionNote("");
     await loadTasks();
   }
 
   function startEditingTask(task: TaskRow) {
+    setCompletionTaskId(null);
     setEditingTaskId(task.id);
     setEditTaskSummary(task.summary);
     setEditTaskNotes(task.notes ?? "");
@@ -243,67 +261,28 @@ export default function TasksPage() {
     }
 
     setSavingTaskEdit(true);
+    setMessage(null);
 
     const nextDueAt = dueAtFromDateInput(editTaskDueDate);
-    const { metadata, shouldClearEscalation } = editTaskMetadata(
+    const { metadata } = editTaskMetadata(
       task,
       nextDueAt,
       flagAsEscalated,
     );
 
-    let escalationFields = {};
-
-    if (flagAsEscalated) {
-      const {
-        data: { user },
-        error: userError,
-      } = await getSignedInUser();
-
-      if (userError || !user) {
-        setSavingTaskEdit(false);
-        setMessage(userError?.message ?? "You must be signed in to escalate this task.");
-        return;
-      }
-
-      const workflowEventId = await createManualTaskEscalation(
-        task,
-        user.id,
-        editTaskAssignedTo,
-        nextDueAt,
-      );
-
-      if (!workflowEventId) {
-        setSavingTaskEdit(false);
-        setMessage("The task was not saved because the escalation workflow failed. Please try again.");
-        return;
-      }
-
-      escalationFields = {
-        escalated_at: new Date().toISOString(),
-        escalation_level: ESCALATION_LEVEL_OVERDUE_7_DAYS,
-        escalation_workflow_event_id: workflowEventId,
-      };
-    }
-
     const updatePayload = {
       summary: trimmedSummary,
       notes: editTaskNotes.trim() || null,
       due_at: nextDueAt,
-      assigned_to: editTaskAssignedTo,
-      metadata,
-      ...escalationFields,
-      ...(shouldClearEscalation
-        ? {
-            escalated_at: null,
-            escalation_level: null,
-            escalation_workflow_event_id: null,
-          }
-        : {}),
+      assigned_to: editTaskAssignedTo || null,
+      escalate: flagAsEscalated,
+      decline: Boolean(nextDueAt && metadata?.manual_escalation_declined_for_due_at === nextDueAt),
     };
 
     const { data: updatedRows, error } = await updateTask(task, updatePayload);
 
     setSavingTaskEdit(false);
+    setManualEscalationTask(null);
 
     if (error) {
       setMessage(error.message);
@@ -415,7 +394,8 @@ export default function TasksPage() {
 
   return (
     <Page title={`${pageTitle} (${filteredTasks.length})`}>
-      {message ? <p style={{ color: "var(--mutedText)" }}>{message}</p> : null}
+      <Button variant="secondary" onClick={() => void loadTasks()} disabled={loading}>Reload Tasks</Button>
+      {message ? (message.includes("marked as escalated") ? <SuccessNotice ref={feedbackRef}>{message}</SuccessNotice> : <ErrorNotice ref={feedbackRef}>{message}</ErrorNotice>) : null}
 
       {manualEscalationTask ? (
         <div
@@ -667,7 +647,10 @@ export default function TasksPage() {
                         items={[
                           {
                             label: completingTaskId === task.id ? "Completing…" : "Complete",
-                            onClick: () => handleCompleteTask(task),
+                            onClick: () => {
+                              setCompletionTaskId(task.id); setCompletionNote("");
+                              setEditingTaskId(null); setOpenTaskMenuId(null);
+                            },
                             disabled: completingTaskId === task.id,
                           },
                           {
@@ -694,6 +677,21 @@ export default function TasksPage() {
                       />
                     </div>
                   </div>
+
+                  {completionTaskId === task.id ? (
+                    <FormStack onSubmit={event => { event.preventDefault(); void handleCompleteTask(task); }}>
+                      <Field label="Completion note (optional)" htmlFor={`complete-note-${task.id}`}>
+                        <Textarea id={`complete-note-${task.id}`} value={completionNote}
+                          onChange={event => setCompletionNote(event.target.value)} disabled={completingTaskId === task.id} />
+                      </Field>
+                      <p>The original task notes and history will be kept.</p>
+                      <Button type="submit" disabled={completingTaskId === task.id}>
+                        {completingTaskId === task.id ? "Completing…" : "Confirm completion"}
+                      </Button>
+                      <Button type="button" variant="secondary" disabled={completingTaskId === task.id}
+                        onClick={() => { setCompletionTaskId(null); setCompletionNote(""); }}>Cancel</Button>
+                    </FormStack>
+                  ) : null}
 
                   {editingTaskId === task.id ? (
                     <div

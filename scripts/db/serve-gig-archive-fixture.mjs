@@ -29,6 +29,10 @@ if(process.argv.includes('--membership')) {
 if(process.argv.includes('--core-lifecycle')) {
   sql+=await readFile(new URL('../../docs/db/migrations/20261115_tenant_relationships.sql',import.meta.url),'utf8');
 }
+if(process.argv.includes('--workflow-recovery')) {
+ sql+=await readFile(new URL('../../supabase/migrations/20261126000000_workflow_recovery.sql',import.meta.url),'utf8');
+ sql+=`insert into public.activity_log(id,agency_id,entity_type,entity_id,activity_type,summary,notes,due_at,assigned_to,metadata) values('${uid(601)}','${uid(101)}','venue','${uid(401)}','task','Review overdue contract','Keep this original note',now()-interval '10 days','${uid(1)}','{"custom":true}');`;
+}
 await writeFile(root+'/fixture.sql',sql,{mode:0o600});
 run(pg+'psql',['-h',socket,'-U','fixture_owner','-d','postgres','-v','ON_ERROR_STOP=1','-f',root+'/fixture.sql']);
 } catch(error) {
@@ -43,9 +47,15 @@ const rest=spawn('/opt/homebrew/bin/postgrest',[root+'/postgrest.conf'],{stdio:[
 rest.stderr.on('data',d=>process.stderr.write(d));
 const user=n=>({id:uid(n),aud:'authenticated',role:'authenticated',email:`agent${n}@example.test`,email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},identities:[],created_at:new Date().toISOString()});
 const api=createServer(async(req,res)=>{
- res.setHeader('Access-Control-Allow-Origin','http://localhost:3000');res.setHeader('Access-Control-Allow-Headers','*');res.setHeader('Access-Control-Allow-Methods','GET,POST,PATCH,DELETE,OPTIONS');res.setHeader('Access-Control-Expose-Headers','Content-Range,Range-Unit,Preference-Applied');
+ res.setHeader('Access-Control-Allow-Origin',process.argv.includes('--workflow-recovery')?'http://localhost:3001':'http://localhost:3000');res.setHeader('Access-Control-Allow-Headers','*');res.setHeader('Access-Control-Allow-Methods','GET,POST,PATCH,DELETE,OPTIONS');res.setHeader('Access-Control-Expose-Headers','Content-Range,Range-Unit,Preference-Applied');
  if(req.method==='OPTIONS'){res.writeHead(204);res.end();return;}
  try{
+ if(process.argv.includes('--workflow-recovery') && req.url.startsWith('/fixture-workflow/')){
+  const mode=req.url.split('/').at(-1);
+  if(req.method!=='POST'||!['fail','pass'].includes(mode)){res.writeHead(400);res.end();return;}
+  const statement=mode==='fail'?`create or replace function public.fixture_fail_workflow() returns trigger language plpgsql as $$begin if new.activity_type in ('task','system') then raise exception 'Synthetic workflow failure';end if;return new;end$$;drop trigger if exists fixture_fail_workflow on public.activity_log;create trigger fixture_fail_workflow before insert on public.activity_log for each row execute function public.fixture_fail_workflow();`:'drop trigger if exists fixture_fail_workflow on public.activity_log;';
+  run(pg+'psql',['-h',socket,'-U','fixture_owner','-d','postgres','-v','ON_ERROR_STOP=1','-c',statement]);res.setHeader('content-type','application/json');res.end(JSON.stringify({mode}));return;
+ }
  if(req.url.startsWith('/auth/v1/')){
   const chunks=[];for await(const chunk of req)chunks.push(chunk);const body=chunks.length?JSON.parse(Buffer.concat(chunks)):{};
   res.setHeader('content-type','application/json');
