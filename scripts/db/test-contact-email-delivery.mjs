@@ -16,6 +16,7 @@ try{
   await db.exec(await readFile(new URL('../../supabase/migrations/20261119000100_application_privileges.sql',import.meta.url),'utf8'));
   const migration=await readFile(new URL('../../supabase/migrations/20261122000000_contact_email_delivery.sql',import.meta.url),'utf8');
   await db.exec(migration);
+  await db.exec(await readFile(new URL('../../supabase/migrations/20261227000000_contact_email_test_permit.sql',import.meta.url),'utf8'));
   await db.exec(`insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values('${id(1)}','agent@example.test',now(),'{}'),('${id(2)}','other@example.test',now(),'{}');
     insert into public.agencies(id,name) values('${id(101)}','Agency A'),('${id(102)}','Agency B');
     insert into public.agency_memberships(agency_id,user_id,role) values('${id(101)}','${id(1)}','agent'),('${id(102)}','${id(2)}','admin');
@@ -82,6 +83,18 @@ try{
   await db.exec("update public.contact_email_deliveries set created_at=now()-interval '1 hour'");
   for(let n=510;n<515;n++)await result(prep(n));
   await reject(prep(515),/Email limit reached/);
+  await db.exec(`insert into public.contact_email_test_permit(agency_id,actor_id,contact_id,approved_payload,expires_at)
+    select agency_id,actor_id,venue_contact_id,payload,now()-interval '1 second' from public.contact_email_deliveries where id='${id(510)}';
+    update public.contact_email_deliveries set payload=payload||'{"text":"Different message"}'::jsonb where id='${id(512)}';`);
+  const start=n=>`select public.start_contact_email('${id(n)}')`;
+  eq((await db.query(start(510))).rows[0].start_contact_email,false,'Expired permit blocks sending');
+  await db.exec(`update public.contact_email_test_permit set expires_at=now()+interval '1 minute'`);
+  eq((await db.query(start(512))).rows[0].start_contact_email,false,'Permit blocks changed message');
+  const starts=await db.concurrent([start(510),start(511)]);
+  eq(starts.every(r=>r.ok),true,'Concurrent starts return normally');
+  eq((await db.query(`select count(*)::int n from public.contact_email_deliveries where id in ('${id(510)}','${id(511)}') and smtp_started_at is not null`)).rows[0].n,1,'Only one matching request can start SMTP');
+  eq((await db.query(start(513))).rows[0].start_contact_email,false,'Consumed permit blocks later attempts');
+  await assert.rejects(()=>role('authenticated','select * from public.contact_email_test_permit'),/permission denied/);checks++;
   await db.exec(`delete from public.agency_memberships where agency_id='${id(101)}'`);
   await reject(prep(),/Agency access/);
   eq((await role('authenticated','select count(*)::int n from public.contact_email_deliveries')).rows[0].n,0,'Removed membership loses delivery visibility');
